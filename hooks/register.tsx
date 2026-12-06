@@ -479,13 +479,24 @@ function scriptsOf(prose: string): Scripts {
 // Too little to judge a language on.
 const isScant = (scripts: Scripts) => scripts.han + scripts.kana + scripts.hangul + scripts.words.length < 3
 
+// The least share of kana among the Han characters and kana of a Japanese
+// text. In the replies of one person's transcripts (about 40,000 texts),
+// every Japanese reply had 50 % or more, a Japanese reply written mostly in
+// kanji included. The Chinese replies that named Japanese people or terms had
+// 11 % or less. A translation into Chinese keeps those names, so a reply
+// taken for Japanese at 10 % failed as untranslated.
+const JAPANESE_KANA_SHARE = 0.3
+
 // The base language a reply is written in, judged on its prose (code, inline
 // code and links left out): zh, ja, ko or en; undefined when unclear. A Han
 // character counts as much as a Latin word, so a Chinese reply full of
-// English terms is still Chinese. What the reply quotes counts only when
-// there is too little else: a translation keeps the passages a reply quotes
-// as they were, and seen in use, a reply quoting a 250-word English abstract,
-// translated into Chinese with the abstract kept, was judged still English.
+// English terms is still Chinese. Kana make a Han text Japanese only when
+// they are a large share of it (JAPANESE_KANA_SHARE), so a Chinese reply that
+// names Japanese people is still Chinese. What the reply quotes counts only
+// when there is too little else: a translation keeps the passages a reply
+// quotes as they were, and seen in use, a reply quoting a 250-word English
+// abstract, translated into Chinese with the abstract kept, was judged still
+// English.
 function replyLanguage(text: string): string | undefined {
   const prose = text
     .replace(/```[\s\S]*?```/g, ' ')
@@ -498,7 +509,7 @@ function replyLanguage(text: string): string | undefined {
     return undefined
   }
   if (cjk >= words.length && cjk >= hangul) {
-    return kana > 0 && kana >= cjk * 0.1 ? 'ja' : 'zh'
+    return kana > 0 && kana >= cjk * JAPANESE_KANA_SHARE ? 'ja' : 'zh'
   }
   if (hangul >= words.length) {
     return 'ko'

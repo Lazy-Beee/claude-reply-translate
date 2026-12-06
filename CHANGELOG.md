@@ -2,6 +2,12 @@
 
 All notable changes to reply-translate. Versions follow the `version` in `.claude-plugin/plugin.json`.
 
+## 0.12.4 (2026-12-05)
+
+### Fixed
+
+- A Chinese reply that named a few Japanese people or terms, such as a progress report listing Japanese streamers, was taken for Japanese. With a main language of Chinese it was translated into Chinese as its turn ended, the names stayed, and it failed as "the reply came back untranslated". Kana now make a Han text Japanese only when they are 30 % or more of its Han characters and kana, up from 10 %. In one person's transcripts every Japanese reply had 50 % or more, and the Chinese replies with Japanese names had 11 % or less.
+
 ## 0.12.3 (2026-11-20)
 
 ### Fixed

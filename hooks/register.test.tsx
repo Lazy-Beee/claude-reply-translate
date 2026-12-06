@@ -1159,6 +1159,51 @@ test('a reply that quotes, handed back unchanged, is still untranslated', REPLAC
   await ui.unmount()
 })
 
+// Seen in use: a Chinese progress report that named Japanese streamers had
+// 11 % kana among its Han characters and kana, and was taken for Japanese. As
+// its turn ended it was translated into Chinese, the names stayed, and it
+// failed as untranslated. This one has 19 % kana. The Japanese one, written
+// mostly in kanji, has 39 %.
+const NAMING_ZH =
+  '进度 69%，两个最密的目录已经跑完。速率仍在缓慢下滑，这是累计平均值的滞后效应。过去 12 小时刚好处理完全库最密的あおぞらみなと和ほしのユメミ，现在接手的两个目录密度低得多（さくらもちこ 6.1 句/分，另一个 3.6 句/分），预计明天中午前后完成。'
+const KANJI_JA =
+  '設定変更の影響範囲を確認しました。型定義の修正と単体試験の追加を完了し、全試験が合格しています。次は文書の更新です。'
+
+test('a Chinese reply that names Japanese people is Chinese, and is not translated into Chinese', REPLACING, async ($, on) => {
+  let messages = MESSAGES.slice(0, 3)
+  const { asked } = engine(on, { messages: () => messages })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  messages = [...MESSAGES.slice(0, 3), { role: 'assistant', content: [{ type: 'text', text: NAMING_ZH }] }]
+  await $.turn.complete({ answer: NAMING_ZH, durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  const ui = await $.ui.mount({ ...reply(NAMING_ZH), surface: 'desktop' })
+  for (let i = 0; i < 20; i++) {
+    await ui.find({ type: 'Button' })
+  }
+  expect(asked).toHaveLength(0)
+  expect(await drawn(ui)).toEqual([NAMING_ZH])
+  expect(await ui.find({ type: 'Button', text: /English/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', text: /Simplified Chinese/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a Japanese reply written mostly in kanji is still Japanese', CHINESE_READER, async ($, on) => {
+  const { asked } = engine(on, {
+    messages: () => [...MESSAGES.slice(0, 3), { role: 'assistant', content: [{ type: 'text', text: KANJI_JA }] }],
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...reply(KANJI_JA), surface: 'desktop' })
+  const main = await ui.find({ type: 'Button', text: /Simplified Chinese/ })
+  expect(main).toBeDefined()
+  await ui.press({ key: String(main?.key) })
+
+  expect(asked).toHaveLength(1)
+  expect(asked[0]?.system).toContain('written in Japanese')
+  expect((await ui.find({ type: 'Markdown' }))?.text).toBe('ZH-TEXT')
+  await ui.unmount()
+})
+
 // With markPosition below, the mark leaves the translation's last line for a
 // small line of its own under it, a note's too.
 test(
