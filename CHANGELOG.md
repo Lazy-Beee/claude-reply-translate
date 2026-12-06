@@ -2,6 +2,19 @@
 
 All notable changes to reply-translate. Versions follow the `version` in `.claude-plugin/plugin.json`.
 
+## 0.13.0 (2026-12-05)
+
+### Changed
+
+- With a Chinese, Japanese or Korean main language, a reply with 30 % or more of its prose in that language is no longer translated ahead of time. Its buttons still translate it. Seen in use: a Chinese reply that gave an English email draft to paste had more English words than Han characters, was taken for English, and was translated as its turn ended, the draft into Chinese too.
+  - In one person's transcripts (about 40,000 texts), the rule leaves out 29 texts that were translated before: 25 Chinese replies and notes (12 carried English drafts, tables or titles, and 13 were short notes full of identifiers), 3 replies that open in English but are mostly Chinese, and 1 English note that quoted Chinese characters (31 % Han).
+  - With an English or any other main language, replies are translated ahead of time as before. The Latin words of a Chinese or Japanese reply are mostly terms and names, so their count says little of whether an English reader can read it.
+- A translation is judged on the lines it changed. The lines it keeps as the reply has them, such as names, quotes, tables or a draft in another language, no longer count against it. It fails as untranslated when it changed next to nothing of a reply it otherwise repeats, or when what it changed is still in the reply's own language.
+  - Before, a translation that rightly kept an English draft or a list of English titles the reply carried could read as English as a whole and fail as "the reply came back untranslated".
+  - A reply in a language the mod does not recognise, such as French, handed back unchanged now fails as untranslated too. Before, it was shown as its own translation.
+  - A translation that changes some lines and leaves the others in the reply's own language unchanged now passes the check.
+  - Of the 3,326 translations kept in one person's store, the new check rejects none, and neither did the old one.
+
 ## 0.12.4 (2026-12-05)
 
 ### Fixed

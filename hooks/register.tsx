@@ -487,6 +487,26 @@ const isScant = (scripts: Scripts) => scripts.han + scripts.kana + scripts.hangu
 // taken for Japanese at 10 % failed as untranslated.
 const JAPANESE_KANA_SHARE = 0.3
 
+// Whether the Han characters and kana of a text read as Japanese.
+const isJapanese = ({ han, kana }: Scripts) => kana > 0 && kana >= (han + kana) * JAPANESE_KANA_SHARE
+
+// A text's prose: its code blocks, inline code and links left out.
+function proseOf(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+}
+
+// The scripts of a text's prose, what it quotes left out unless that leaves
+// too little to judge on.
+function proseScripts(text: string): Scripts {
+  const prose = proseOf(text)
+  const unquoted = scriptsOf(withoutQuotes(prose))
+
+  return isScant(unquoted) ? scriptsOf(prose) : unquoted
+}
+
 // The base language a reply is written in, judged on its prose (code, inline
 // code and links left out): zh, ja, ko or en; undefined when unclear. A Han
 // character counts as much as a Latin word, so a Chinese reply full of
@@ -498,18 +518,14 @@ const JAPANESE_KANA_SHARE = 0.3
 // abstract, translated into Chinese with the abstract kept, was judged still
 // English.
 function replyLanguage(text: string): string | undefined {
-  const prose = text
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/`[^`\n]*`/g, ' ')
-    .replace(/https?:\/\/\S+/g, ' ')
-  const unquoted = scriptsOf(withoutQuotes(prose))
-  const { han, kana, hangul, words } = isScant(unquoted) ? scriptsOf(prose) : unquoted
+  const scripts = proseScripts(text)
+  const { han, kana, hangul, words } = scripts
   const cjk = han + kana
   if (cjk + hangul + words.length < 3) {
     return undefined
   }
   if (cjk >= words.length && cjk >= hangul) {
-    return kana > 0 && kana >= cjk * JAPANESE_KANA_SHARE ? 'ja' : 'zh'
+    return isJapanese(scripts) ? 'ja' : 'zh'
   }
   if (hangul >= words.length) {
     return 'ko'
@@ -562,17 +578,42 @@ function systemPrompt(language: string, source: string | undefined, retry: Retry
   ].join('\n')
 }
 
-// The keys of the translations that are still in the reply's own language:
-// the model sometimes hands a reply back unchanged. Only a language both are
-// recognised in counts, and a target in the reply's own language never does.
+// A text's prose lines, each with its runs of white space made one; blank
+// lines left out.
+function proseLines(text: string): string[] {
+  return proseOf(text)
+    .split('\n')
+    .map(line => line.replace(/\s+/g, ' ').trim())
+    .filter(line => line !== '')
+}
+
+// The keys of the translations that hand the reply back untranslated, as
+// the model sometimes does. A translation is judged on the lines it changed:
+// the lines it keeps as the reply has them, such as names, quotes, tables or
+// a draft in another language, do not count against it. It is untranslated
+// when it changed next to nothing of a reply it otherwise repeats, in any
+// language, or when what it changed is still in the reply's own language,
+// where that language is recognised. A target in the reply's own language
+// never counts. Judged as a whole, as before, a translation that rightly
+// kept an English draft or a list of English titles the reply carried could
+// still read as English, and failed.
 function untranslatedKeys(source: string, texts: Record<string, string>): string[] {
   const own = replyLanguage(source)
-  if (own === undefined) {
-    return []
-  }
+  const sourceLines = new Set(proseLines(source))
 
   return Object.entries(texts)
-    .filter(([key, text]) => familyOf(key) !== own && replyLanguage(text) === own)
+    .filter(([key, text]) => {
+      if (own !== undefined && familyOf(key) === own) {
+        return false
+      }
+      const lines = proseLines(text)
+      const changed = lines.filter(line => !sourceLines.has(line)).join('\n')
+      if (isScant(proseScripts(changed))) {
+        return lines.some(line => sourceLines.has(line))
+      }
+
+      return own !== undefined && replyLanguage(changed) === own
+    })
     .map(([key]) => key)
 }
 
@@ -589,8 +630,8 @@ function isTooShort(source: string, translated: string): boolean {
   return length >= LONG_REPLY && normalize(translated).length < length * MIN_LENGTH_SHARE
 }
 
-// The keys of the translations of no use: still in the reply's own language,
-// or far too short to be all of it.
+// The keys of the translations of no use: the reply handed back
+// untranslated, or far too short to be all of it.
 function unusableKeys(source: string, texts: Record<string, string>): string[] {
   const untranslated = untranslatedKeys(source, texts)
 
@@ -922,8 +963,9 @@ async function saveStored($: EngineInterface, id: string, reply: Reply) {
 }
 
 // The reply as the session holds it, else as an earlier session kept it.
-// Given the reply's text, translations of no use (still in its own language,
-// or far too short), which an earlier version kept unchecked, are left out,
+// Given the reply's text, translations of no use (the reply handed back
+// untranslated, or far too short), which an earlier version kept unchecked or
+// checked otherwise, are left out,
 // and a reply that was showing one is offered afresh.
 async function currentReply($: EngineInterface, id: string, source?: string): Promise<Reply | undefined> {
   const reply = await savedReply($, id)
@@ -1397,9 +1439,48 @@ async function catchUp($: EngineInterface, settings: Settings, primary: Target) 
   await runLimited(await aheadTasks($, settings, primary, latest), CONTROL_PARALLEL)
 }
 
-// Whether a fresh final reply is worth translating ahead of time.
+// A reply with at least this share of its prose in the main language is not
+// translated ahead of time: the person can read it, and what it carries in
+// another language, such as an English draft, slide text or a list of
+// commits, is often meant to stay in that language. Its buttons still
+// translate it. Seen in use: a Chinese reply that gave an English email
+// draft to paste was taken for English and translated as its turn ended,
+// the draft into Chinese too. In one person's transcripts (about 40,000
+// texts), the Chinese replies that carried English had 20 to 49 % of their
+// prose in Han characters, 10 of 13 of them 30 % or more, and the English
+// replies that named Chinese terms had 25 % or less.
+const PRIMARY_SHARE = 0.3
+
+// The share of a text's prose in `family`, for the languages counted in
+// characters: Chinese, Japanese and Korean. Undefined for any other: the
+// Latin words of a Chinese or Japanese reply are mostly terms and names, so
+// their count says little of whether an English reader can read it.
+function shareOf(text: string, family: string): number | undefined {
+  const scripts = proseScripts(text)
+  const { han, kana, hangul, words } = scripts
+  const counts: Record<string, number> = {
+    zh: isJapanese(scripts) ? 0 : han,
+    ja: isJapanese(scripts) ? han + kana : 0,
+    ko: hangul,
+  }
+  const count = counts[family]
+  const total = han + kana + hangul + words.length
+  if (count === undefined) {
+    return undefined
+  }
+
+  return total === 0 ? 0 : count / total
+}
+
+// Whether a fresh reply is worth translating ahead of time: it is not in the
+// main language, and too little of it is to read it (PRIMARY_SHARE).
 function needsPrefetch(text: string, primary: Target): boolean {
-  return normalize(text).length >= PREFETCH_MIN_CHARS && replyLanguage(text) !== primary.family
+  if (normalize(text).length < PREFETCH_MIN_CHARS || replyLanguage(text) === primary.family) {
+    return false
+  }
+  const share = primary.family === undefined ? undefined : shareOf(text, primary.family)
+
+  return share === undefined || share < PRIMARY_SHARE
 }
 
 async function setHidden($: EngineInterface, id: string, isHidden: boolean) {

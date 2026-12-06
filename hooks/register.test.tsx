@@ -1164,6 +1164,9 @@ test('a reply that quotes, handed back unchanged, is still untranslated', REPLAC
 // its turn ended it was translated into Chinese, the names stayed, and it
 // failed as untranslated. This one has 19 % kana. The Japanese one, written
 // mostly in kanji, has 39 %.
+// The first turn, then one ending in `text`.
+const turnOf = (text: string): Message[] => [...MESSAGES.slice(0, 3), { role: 'assistant', content: [{ type: 'text', text }] }]
+
 const NAMING_ZH =
   '进度 69%，两个最密的目录已经跑完。速率仍在缓慢下滑，这是累计平均值的滞后效应。过去 12 小时刚好处理完全库最密的あおぞらみなと和ほしのユメミ，现在接手的两个目录密度低得多（さくらもちこ 6.1 句/分，另一个 3.6 句/分），预计明天中午前后完成。'
 const KANJI_JA =
@@ -1174,7 +1177,7 @@ test('a Chinese reply that names Japanese people is Chinese, and is not translat
   const { asked } = engine(on, { messages: () => messages })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
-  messages = [...MESSAGES.slice(0, 3), { role: 'assistant', content: [{ type: 'text', text: NAMING_ZH }] }]
+  messages = turnOf(NAMING_ZH)
   await $.turn.complete({ answer: NAMING_ZH, durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
   const ui = await $.ui.mount({ ...reply(NAMING_ZH), surface: 'desktop' })
   for (let i = 0; i < 20; i++) {
@@ -1189,7 +1192,7 @@ test('a Chinese reply that names Japanese people is Chinese, and is not translat
 
 test('a Japanese reply written mostly in kanji is still Japanese', CHINESE_READER, async ($, on) => {
   const { asked } = engine(on, {
-    messages: () => [...MESSAGES.slice(0, 3), { role: 'assistant', content: [{ type: 'text', text: KANJI_JA }] }],
+    messages: () => turnOf(KANJI_JA),
   })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
@@ -1201,6 +1204,119 @@ test('a Japanese reply written mostly in kanji is still Japanese', CHINESE_READE
   expect(asked).toHaveLength(1)
   expect(asked[0]?.system).toContain('written in Japanese')
   expect((await ui.find({ type: 'Markdown' }))?.text).toBe('ZH-TEXT')
+  await ui.unmount()
+})
+
+// A reply can carry a passage meant to stay in its language, such as an
+// email draft to paste. Seen in use: a Chinese reply giving an English draft
+// was taken for English and put in Chinese as its turn ended, the draft too.
+const DRAFT = [
+  'Dear Professor Lee,',
+  '',
+  'Please find attached the slides for my proposal defense on Friday. The talk covers the model, the five line scans and the comparison with the experiments. The slides are also on the group drive, in the folder for this term. I would be glad to hear any comments before the meeting.',
+  '',
+  'Best regards,',
+  'Alex',
+].join('\n')
+const CARRYING_ZH = ['邮件稿如下，英文，可以直接粘贴。发送前建议改一下附件的文件名。', '', '---', '', DRAFT, '', '---', '', '发出后告诉我，我再把会议时间记进日程。'].join('\n')
+const CARRYING_EN = [
+  'Here is the email draft, ready to paste. Rename the attached file before you send it.',
+  '',
+  '---',
+  '',
+  DRAFT,
+  '',
+  '---',
+  '',
+  'Tell me once it is sent, and I will put the meeting time in the calendar.',
+].join('\n')
+
+test('a translation that keeps the draft the reply carries is a translation', CHINESE_READER, async ($, on) => {
+  const { asked } = engine(on, {
+    messages: () => turnOf(CARRYING_EN),
+    answer: () => `<translation>\n${CARRYING_ZH}\n</translation>`,
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...reply(CARRYING_EN), surface: 'desktop' })
+  const main = await ui.find({ type: 'Button', text: /Simplified Chinese/ })
+  await ui.press({ key: String(main?.key) })
+
+  expect(asked).toHaveLength(1)
+  expect((await ui.find({ type: 'Markdown' }))?.text).toBe(CARRYING_ZH)
+  await ui.unmount()
+})
+
+// A reply in a language the mod does not recognise, here French, handed
+// back as it was, is no translation either.
+const FRENCH = 'Le correctif est dans le fichier de configuration, et les essais passent tous maintenant.'
+
+test('a reply in a language not recognised, handed back unchanged, is untranslated', CHINESE_READER, async ($, on) => {
+  const { asked } = engine(on, {
+    messages: () => turnOf(FRENCH),
+    answer: () => `<translation>\n${FRENCH}\n</translation>`,
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...reply(FRENCH), surface: 'desktop' })
+  const main = await ui.find({ type: 'Button', text: /Simplified Chinese/ })
+  await ui.press({ key: String(main?.key) })
+
+  expect(asked).toHaveLength(2)
+  expect(asked[1]?.system).toContain('untranslated')
+  expect(await ui.find({ type: 'Text', text: /the reply came back untranslated/ })).toBeDefined()
+  expect(await ui.find({ type: 'Markdown' })).toBeUndefined()
+  await ui.unmount()
+})
+
+// CARRYING_ZH has more English words than Han characters, so it reads as
+// English, but 44 % of it is Chinese.
+const DRAFT_ZH = [
+  '李教授您好：',
+  '',
+  '附件是我周五开题答辩的幻灯片。报告包括模型、五条单道扫描以及与实验的比较。幻灯片也放在课题组共享盘本学期的文件夹里。会前如有意见，欢迎指正。',
+  '',
+  '此致',
+  'Alex',
+].join('\n')
+const ALL_ZH = CARRYING_ZH.replace(DRAFT, DRAFT_ZH)
+
+test('a reply largely in the main language is not translated ahead of time, and its button translates it', REPLACING, async ($, on) => {
+  let messages = MESSAGES.slice(0, 3)
+  const { asked } = engine(on, { messages: () => messages, answer: () => `<translation>\n${ALL_ZH}\n</translation>` })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  messages = turnOf(CARRYING_ZH)
+  await $.turn.complete({ answer: CARRYING_ZH, durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  const ui = await $.ui.mount({ ...reply(CARRYING_ZH), surface: 'desktop' })
+  for (let i = 0; i < 20; i++) {
+    await ui.find({ type: 'Button' })
+  }
+  expect(asked).toHaveLength(0)
+  expect(await drawn(ui)).toEqual([CARRYING_ZH])
+
+  const main = await ui.find({ type: 'Button', text: /Simplified Chinese/ })
+  await ui.press({ key: String(main?.key) })
+  expect(asked).toHaveLength(1)
+  expect(await drawn(ui)).toEqual([replaced(ALL_ZH, 'English')])
+  await ui.unmount()
+})
+
+// 13 % of this English reply is Chinese: it is translated as its turn ends.
+const NAMING_EN =
+  'The sign now renders well, with one wrong character: 老王 became 老庄. All ten prompts are running in the background, and I will compare the results when they finish.'
+
+test('an English reply that names a few Chinese words is translated ahead of time', REPLACING, async ($, on) => {
+  let messages = MESSAGES.slice(0, 3)
+  const { asked } = engine(on, { messages: () => messages })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  messages = turnOf(NAMING_EN)
+  await $.turn.complete({ answer: NAMING_EN, durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  const ui = await $.ui.mount({ ...reply(NAMING_EN), surface: 'desktop' })
+  for (let i = 0; i < 50 && asked.length === 0; i++) {
+    await ui.find({ type: 'Button' })
+  }
+  expect(asked).toHaveLength(1)
+  expect(asked[0]?.system).toContain('into Simplified Chinese')
   await ui.unmount()
 })
 

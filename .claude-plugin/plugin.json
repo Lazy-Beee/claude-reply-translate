@@ -1,6 +1,6 @@
 {
   "name": "reply-translate",
-  "version": "0.12.4",
+  "version": "0.13.0",
   "description": "Adds translate buttons under Claude's final reply of each turn",
   "author": { "name": "Lazy-Beee" },
   "license": "MIT",
@@ -15,7 +15,7 @@
     "primaryLanguage": {
       "type": "string",
       "title": "Main language",
-      "description": "Your own language, such as zh-CN: as each turn ends, its final reply is translated into it in the background when the reply is in another language, so the translation is ready when you press (one model call per such reply). It also comes first among the targets. Empty: off",
+      "description": "Your own language, such as zh-CN: as each turn ends, its final reply is translated into it in the background when the reply is in another language, so the translation is ready when you press (one model call per such reply). With a Chinese, Japanese or Korean main language, a reply with 30 % or more of its prose in that language is left to its buttons. It also comes first among the targets. Empty: off",
       "default": ""
     },
     "autoExpand": {

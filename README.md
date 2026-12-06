@@ -79,7 +79,7 @@ Options live in `~/.claude/settings.json` under `pluginConfigs`, keyed by the pl
 | Option | Default | What it does |
 | --- | --- | --- |
 | `languages` | `auto` | The languages to translate into, comma-separated: tags such as `zh-CN`, `zh-TW`, `en`, `ja`, or names such as `Japanese`. Each gets a button, in this order. `auto` means the button language, then English. |
-| `primaryLanguage` | empty (off) | Your own language. As each turn ends, a final reply in another language is translated into it in the background, so pressing the button shows it at once. It also comes first among the targets. |
+| `primaryLanguage` | empty (off) | Your own language. As each turn ends, a final reply in another language is translated into it in the background, so pressing the button shows it at once. With a Chinese, Japanese or Korean main language, a reply with 30 % or more of its prose in that language is not: you can read it, and what it carries in another language, such as an English draft, is often meant to stay so. Its buttons still translate it. It also comes first among the targets. |
 | `autoExpand` | `false` | Needs a main language. When on, those background translations open by themselves, with a progress bar while they run. |
 | `replaceOriginal` | `false` | When on, a translation in any language is shown in place of the reply rather than under it, so the reply shows in one language at a time. **Original** brings the reply back. With a main language set, the translation into it is also made as each turn ends and shown with no press; this wins over `autoExpand`. A translation in place ends with a mark such as *(translated from English)* on its last line, in the interface language; after a code block, a table or a heading it takes a line of its own. `markPosition` can put it on a small line under the translation instead. |
 | `uiLanguage` | `auto` | The language of the buttons. `auto` follows Claude Code's `language` setting, then the system language. You can also give a tag such as `zh-CN`. |
@@ -101,18 +101,19 @@ echo '{"languages":"zh-CN, en","primaryLanguage":"zh-CN","autoExpand":"true"}' |
 
 ## Cost
 
-Translations run through your session's own model client and credentials. On a Claude subscription they count toward your plan's usage; with an API key they are billed to your account. Each call shows in `/cost`. With a main language set, every final reply in another language costs one call, whether or not you open it. A language pressed above the prompt costs one call for each of the recent replies that has no translation into it yet, `controlRange` of them at most. With `translateAll` and a main language, every note Claude writes in another language costs one call too. Turn on `showTokens` to see the tokens each translation took and the session's total.
+Translations run through your session's own model client and credentials. On a Claude subscription they count toward your plan's usage; with an API key they are billed to your account. Each call shows in `/cost`. With a main language set, every final reply in another language costs one call, whether or not you open it, unless 30 % or more of it is in your main language. A language pressed above the prompt costs one call for each of the recent replies that has no translation into it yet, `controlRange` of them at most. With `translateAll` and a main language, every note Claude writes in another language costs one call too. Turn on `showTokens` to see the tokens each translation took and the session's total.
 
 ## How it works
 
 - The mod reads the session's transcript to find the final replies: the text of a model response that calls no tool. It remembers their fingerprints, and only those replies get buttons. A reply written as several text blocks gets one set of buttons, under its last block, and is translated as a whole.
 - It draws the buttons by wrapping the engine's own drawing of each final reply (`ui.render` on `AssistantMessage`). The stored message is never changed.
-- A translation is one `$.model.complete` call with no history and no tools. The reply is wrapped in `<reply>` tags, so the model reads it as data. The model writes the translation inside `<translation>` tags, and anything it writes outside them, such as a remark about the text, is dropped. An answer still in the reply's own language is asked for once more, then shown as a failure rather than as a translation.
+- A translation is one `$.model.complete` call with no history and no tools. The reply is wrapped in `<reply>` tags, so the model reads it as data. The model writes the translation inside `<translation>` tags, and anything it writes outside them, such as a remark about the text, is dropped. An answer that hands the reply back untranslated is asked for once more, then shown as a failure rather than as a translation. The answer is judged on the lines it changed, so the names, quotes, tables or drafts it keeps as the reply has them do not count against it.
 - Translations live in the session's state and in the mod's own store, which is kept between sessions. The store holds about 2 MB, and the oldest translations are dropped first.
 
 ## Known limitations
 
-- The reply's language is recognised for Chinese, Japanese, Korean and English. For any other language, every target is offered.
+- The reply's language is recognised for Chinese, Japanese, Korean and English. For any other language, every target is offered, and an answer is checked only for handing the reply back unchanged.
+- A translation that changes some lines and leaves the others in the reply's own language unchanged is taken as a translation.
 - With `alwaysShowButtons` off, each final reply keeps a strip about two lines high for the buttons, even when they are hidden.
 - Sessions viewed through Remote Control show no buttons.
 - With `translateAll`, notes a model writes as thinking that the desktop shows as text stay as written: the desktop draws them itself, out of a mod's reach. Only notes written as text are translated.
