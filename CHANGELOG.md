@@ -2,6 +2,16 @@
 
 All notable changes to reply-translate. Versions follow the `version` in `.claude-plugin/plugin.json`.
 
+## 0.14.0 (2026-12-06)
+
+### Changed
+
+- Three defaults change. An option you have set yourself keeps your value.
+  - `replaceOriginal` is on: a translation takes the place of the reply, and with a main language set, the translation into it shows as each turn ends, with no press. This calls the model no more often than before. Turn it off to open translations under the reply, as before.
+  - `markPosition` is `below`: a translation in the reply's place says what it was translated from on a small dim line of its own, such as *Translated from English*. `end` puts it at the end of the last line, as before.
+  - `skipPrimaryReplies` is on: with a main language set, a reply already in it gets no buttons. Turn it off to put such a reply in another language with its buttons.
+- An on/off option written as anything but true or false now keeps its default.
+
 ## 0.13.0 (2026-12-05)
 
 ### Changed

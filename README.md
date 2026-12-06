@@ -8,13 +8,13 @@ A Claude Code mod that adds translate buttons under Claude's **final reply** of 
 [✓ Original] [Simplified Chinese] [English]
 ```
 
-- **Pick a language, get a translation.** Under each final reply sit **Original** and a button for each target language; the one checked (✓) is what the reply shows now. A language shows the reply in it, **Original** shows it as written. The translation opens in a bordered box under the reply. Code blocks, inline code, commands, file paths, URLs and identifiers are left as they are.
-- **Checked, and made again on request.** A translation that comes back in the reply's own language, or far shorter than the reply, is asked for once more, then shown as failed. **↻** asks the model again: after a failure, or over a translation that came out wrong.
+- **Pick a language, get a translation.** Under each final reply sit **Original** and a button for each target language; the one checked (✓) is what the reply shows now. A language shows the reply in it, **Original** shows it as written. The translation takes the place of the reply, or with `replaceOriginal` off opens in a bordered box under it. Code blocks, inline code, commands, file paths, URLs and identifiers are left as they are.
+- **Checked, and made again on request.** A translation that hands the reply back untranslated, or is far shorter than the reply, is asked for once more, then shown as failed. **↻** asks the model again: after a failure, or over a translation that came out wrong.
 - **Only the languages it needs.** A language the reply is written in gets no button. The reply's language is worked out locally from its prose, so an English reply offers Chinese and a Chinese reply offers English.
 - **Always at hand, or out of the way.** The buttons always show by default. Turn `alwaysShowButtons` off and, on the desktop, they show only while the pointer is over the reply, floating in a fixed strip, so showing them does not shift the conversation.
 - **Each language is translated once per reply.** Translations are cached by language and kept between sessions.
-- **Ready before you ask (optional).** Set a main language and replies in other languages are translated into it in the background as each turn ends. With `autoExpand` on, the translation opens by itself.
-- **Read in your language (optional).** With `replaceOriginal` on, a translation takes the place of the reply instead of opening under it, so each reply shows in one language at a time. **Original** brings the reply back. With a main language set too, replies in other languages are translated into it as each turn ends and shown in its place, with no press. A translation in place ends with a short mark on its last line, such as *(translated from English)*, so you can tell it from what Claude wrote.
+- **Ready before you ask (optional).** Set a main language and replies in other languages are translated into it as each turn ends and shown in their place, with no press. Replies already in your main language are left as they are, with no buttons.
+- **Read in your language.** A translation takes the place of the reply instead of opening under it, so each reply shows in one language at a time. **Original** brings the reply back. A translation in place ends with a small line of its own under it, such as *Translated from English*, so you can tell it from what Claude wrote. Turn `replaceOriginal` off to open translations under the reply instead.
 - **Everything Claude writes (optional).** With `translateAll` on, the notes Claude writes between tool calls while it works are translated too. They get no buttons of their own: the buttons under the turn's final reply act on the whole turn, notes included, and the row above the prompt on the last few turns.
 - **All recent replies at once.** A row above the prompt has the same buttons for the last few final replies (10 by default): one press puts them all in a language, or back as written. Its checked button is the language they all read in; when they differ, none is. A language none of them can be put in, such as Chinese when they are all written in Chinese, gets no button. Only those replies are touched, so a long conversation costs no more than a short one.
 - **See what it costs (optional).** With `showTokens` on, each translation says how many tokens it took, and the row above the prompt shows what the recent replies took and the total for the session.
@@ -62,15 +62,15 @@ Options live in `~/.claude/settings.json` under `pluginConfigs`, keyed by the pl
       "languages": "zh-CN, en",
       "primaryLanguage": "zh-CN",
       "autoExpand": false,
-      "replaceOriginal": false,
-      "skipPrimaryReplies": false,
+      "replaceOriginal": true,
+      "skipPrimaryReplies": true,
       "uiLanguage": "auto",
       "alwaysShowButtons": true,
       "translateAll": false,
       "controlRange": 10,
       "model": "haiku",
       "showTokens": false,
-      "markPosition": "end"
+      "markPosition": "below"
     }
   }
 }
@@ -79,22 +79,22 @@ Options live in `~/.claude/settings.json` under `pluginConfigs`, keyed by the pl
 | Option | Default | What it does |
 | --- | --- | --- |
 | `languages` | `auto` | The languages to translate into, comma-separated: tags such as `zh-CN`, `zh-TW`, `en`, `ja`, or names such as `Japanese`. Each gets a button, in this order. `auto` means the button language, then English. |
-| `primaryLanguage` | empty (off) | Your own language. As each turn ends, a final reply in another language is translated into it in the background, so pressing the button shows it at once. With a Chinese, Japanese or Korean main language, a reply with 30 % or more of its prose in that language is not: you can read it, and what it carries in another language, such as an English draft, is often meant to stay so. Its buttons still translate it. It also comes first among the targets. |
-| `autoExpand` | `false` | Needs a main language. When on, those background translations open by themselves, with a progress bar while they run. |
-| `replaceOriginal` | `false` | When on, a translation in any language is shown in place of the reply rather than under it, so the reply shows in one language at a time. **Original** brings the reply back. With a main language set, the translation into it is also made as each turn ends and shown with no press; this wins over `autoExpand`. A translation in place ends with a mark such as *(translated from English)* on its last line, in the interface language; after a code block, a table or a heading it takes a line of its own. `markPosition` can put it on a small line under the translation instead. |
+| `primaryLanguage` | empty (off) | Your own language. As each turn ends, a final reply in another language is translated into it and, with `replaceOriginal` on, shown in its place. With `replaceOriginal` off, it is kept ready, so pressing the button shows it at once. With a Chinese, Japanese or Korean main language, a reply with 30 % or more of its prose in that language is not: you can read it, and what it carries in another language, such as an English draft, is often meant to stay so. Its buttons still translate it. It also comes first among the targets. |
+| `autoExpand` | `false` | Needs a main language and `replaceOriginal` off, which shows the translation with no press anyway. When on, the translations made as each turn ends open under the reply by themselves, with a progress bar while they run. |
+| `replaceOriginal` | `true` | When on, a translation in any language is shown in place of the reply rather than under it, so the reply shows in one language at a time. **Original** brings the reply back. With a main language set, the translation into it is shown as each turn ends, with no press. A translation in place ends with a mark in the interface language, placed by `markPosition`. Off: translations open under the reply. |
 | `uiLanguage` | `auto` | The language of the buttons. `auto` follows Claude Code's `language` setting, then the system language. You can also give a tag such as `zh-CN`. |
-| `skipPrimaryReplies` | `false` | Needs a main language. When on, a reply already in your main language is left as it is: no buttons, and no room kept for them. A reply that has a translation open already still shows it. |
+| `skipPrimaryReplies` | `true` | Needs a main language. When on, a reply already in your main language is left as it is: no buttons, and no room kept for them. A reply that has a translation open already still shows it. Off: such a reply gets buttons too, to put it in another language. |
 | `alwaysShowButtons` | `true` | `true`: the buttons always show. `false`: on the desktop, they show only while the pointer is over the reply. |
 | `translateAll` | `false` | When on, the notes Claude writes between tool calls are translated too. A note has no buttons: the buttons under its turn's final reply put the whole turn in one language, and **Original** shows all of it as written. A reply in your main language keeps its buttons when its notes are not. The notes show their translations as the reply does: in their place with `replaceOriginal`, else under them. With a main language set, each note is translated as soon as the tool call after it starts. |
 | `controlRange` | `10` | How many of the latest final replies the row above the prompt acts on. A language puts each of them in it, as its own button does: a translation made before costs no call, one without one model call each, and a reply written in that language shows as it is. **Original** shows them all as written. `0` draws no row. |
 | `model` | `haiku` | The model used to translate: an alias or a full model id. |
-| `showTokens` | `false` | When on, each translation says how many tokens it took, counting every call that made it, a second try included: in its mark in the reply's place, such as *(translated from English, 1,234 tokens)*, else in its heading. After its label, the row above the prompt shows what the translations of the replies it acts on have taken, then what all of the session's translations have taken so far, failed calls and translations made again included: *Last 10 replies: 3,456 tokens · Session total: 12,345 tokens*. The count is input and output tokens together, cached input included. A translation made before 0.12.0 shows no count. |
-| `markPosition` | `end` | Where a translation in the reply's place says what it was translated from, and with `showTokens` the tokens it took. `end`: in italics at the end of its last line, in brackets. `below`: in small dim type on a line of its own under it, with no brackets, such as *Translated from English · 1,234 tokens*. The reply's text has no type size of its own, so only a line of its own can be smaller. |
+| `showTokens` | `false` | When on, each translation says how many tokens it took, counting every call that made it, a second try included: in its mark in the reply's place, such as *Translated from English · 1,234 tokens*, else in its heading. After its label, the row above the prompt shows what the translations of the replies it acts on have taken, then what all of the session's translations have taken so far, failed calls and translations made again included: *Last 10 replies: 3,456 tokens · Session total: 12,345 tokens*. The count is input and output tokens together, cached input included. A translation made before 0.12.0 shows no count. |
+| `markPosition` | `below` | Where a translation in the reply's place says what it was translated from, and with `showTokens` the tokens it took. `below`: in small dim type on a line of its own under it, with no brackets, such as *Translated from English · 1,234 tokens*. `end`: in italics at the end of its last line, in brackets, such as *(translated from English)*; after a code block, a table or a heading it takes a line of its own. The reply's text has no type size of its own, so only a line of its own can be smaller. |
 
 You can also set them from a shell. Every value is given as a string:
 
 ```
-echo '{"languages":"zh-CN, en","primaryLanguage":"zh-CN","autoExpand":"true"}' | claude plugin configure reply-translate@reply-translate --values-stdin
+echo '{"languages":"zh-CN, en","primaryLanguage":"zh-CN","showTokens":"true"}' | claude plugin configure reply-translate@reply-translate --values-stdin
 ```
 
 `claude plugin configure reply-translate@reply-translate` on its own lists the options and which ones are set. In a terminal session, `/plugin configure` and `/config` list them too.

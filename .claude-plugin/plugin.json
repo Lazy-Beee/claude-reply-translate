@@ -1,6 +1,6 @@
 {
   "name": "reply-translate",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Adds translate buttons under Claude's final reply of each turn",
   "author": { "name": "Lazy-Beee" },
   "license": "MIT",
@@ -15,13 +15,13 @@
     "primaryLanguage": {
       "type": "string",
       "title": "Main language",
-      "description": "Your own language, such as zh-CN: as each turn ends, its final reply is translated into it in the background when the reply is in another language, so the translation is ready when you press (one model call per such reply). With a Chinese, Japanese or Korean main language, a reply with 30 % or more of its prose in that language is left to its buttons. It also comes first among the targets. Empty: off",
+      "description": "Your own language, such as zh-CN: as each turn ends, its final reply is translated into it when the reply is in another language (one model call per such reply). With replaceOriginal on, the translation then shows in the reply's place; with it off, it waits until you press. With a Chinese, Japanese or Korean main language, a reply with 30 % or more of its prose in that language is left to its buttons. It also comes first among the targets. Empty: off",
       "default": ""
     },
     "autoExpand": {
       "type": "boolean",
       "title": "Open main-language translations by themselves",
-      "description": "Needs a main language. true: a final reply in another language is translated into the main language as its turn ends and the translation opens by itself, with a progress bar while it runs; false: it is translated in the background and opens when you press",
+      "description": "Needs a main language and replaceOriginal off, since replaceOriginal shows the translation with no press anyway. true: a final reply in another language is translated into the main language as its turn ends and the translation opens under it by itself, with a progress bar while it runs; false: it is translated in the background and opens when you press",
       "default": false
     },
     "uiLanguage": {
@@ -34,13 +34,13 @@
       "type": "boolean",
       "title": "Show translations in place of the reply",
       "description": "true: an open translation, in any language, takes the place of the reply, so the reply shows in one language at a time, and Original shows it as written again. With a main language set, a final reply in another language is also translated into it as its turn ends, with no press; false: translations show under the reply",
-      "default": false
+      "default": true
     },
     "skipPrimaryReplies": {
       "type": "boolean",
       "title": "No buttons on replies in the main language",
-      "description": "Needs a main language. true: a final reply already in the main language is left as it is, with no buttons and no room kept for them, unless it has a translation open already",
-      "default": false
+      "description": "Needs a main language. true: a final reply already in the main language is left as it is, with no buttons and no room kept for them, unless it has a translation open already; false: it gets buttons too, to put it in another language",
+      "default": true
     },
     "alwaysShowButtons": {
       "type": "boolean",
@@ -75,8 +75,8 @@
     "markPosition": {
       "type": "string",
       "title": "Where a translation in place says so",
-      "description": "With replaceOriginal, where a translation in the reply's place says what it was translated from (and, with showTokens, the tokens it took). end: in italics at the end of its last line; below: in small type on a line of its own under it",
-      "default": "end"
+      "description": "With replaceOriginal, where a translation in the reply's place says what it was translated from (and, with showTokens, the tokens it took). below: in small type on a line of its own under it; end: in italics at the end of its last line",
+      "default": "below"
     }
   }
 }

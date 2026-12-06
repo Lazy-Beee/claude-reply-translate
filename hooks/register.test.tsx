@@ -128,10 +128,17 @@ async function labels(ui: Mounted): Promise<string[]> {
   return (await ui.findAll({ type: 'Button' })).map(button => String(button.props.label).replace(/^✓ /, ''))
 }
 
+// The look most tests were written for, before 0.14.0 changed the defaults:
+// translations under the reply, buttons on a reply in the main language,
+// and the mark at the end of the last line. A test about one of these sets
+// it itself, and one test checks the defaults.
+const LOOK = { replaceOriginal: false, skipPrimaryReplies: false, markPosition: 'end' }
+const using = (options: Record<string, unknown>) => ({ options: { ...LOOK, ...options } })
+
 // Targets as a Chinese reader would set them; the defaults are `auto` and no
 // main language.
-const CHINESE_READER = { options: { languages: 'zh-CN, en' } }
-const CHINESE_MAIN = { options: { languages: 'zh-CN, en', primaryLanguage: 'zh-CN' } }
+const CHINESE_READER = using({ languages: 'zh-CN, en' })
+const CHINESE_MAIN = using({ languages: 'zh-CN, en', primaryLanguage: 'zh-CN' })
 
 test('an English reply offers Simplified Chinese, translates, hides and shows again', CHINESE_READER, async ($, on) => {
   const { asked, store } = engine(on)
@@ -223,7 +230,7 @@ test("the buttons and the default targets follow Claude Code's language setting"
   await ui.unmount()
 })
 
-test('a translation kept by an earlier session shows without a call', async ($, on) => {
+test('a translation kept by an earlier session shows without a call', using({}), async ($, on) => {
   const { asked, store } = engine(on)
   store.set(`t:${fingerprint(FINAL_EN)}`, {
     texts: { 'zh-Hans': 'KEPT' },
@@ -294,7 +301,7 @@ test('a reply in another language is translated into the main language as its tu
 
 test(
   'with autoExpand the main-language translation opens by itself as the turn ends',
-  { options: { languages: 'zh-CN, en', primaryLanguage: 'zh-CN', autoExpand: true } },
+  using({ languages: 'zh-CN, en', primaryLanguage: 'zh-CN', autoExpand: true }),
   async ($, on) => {
     let messages = MESSAGES.slice(0, 3)
     const { asked, store } = engine(on, { messages: () => messages })
@@ -364,7 +371,7 @@ test('the buttons always show by default', CHINESE_READER, async ($, on) => {
 
 test(
   'with alwaysShowButtons off the buttons wait for the pointer on the desktop',
-  { options: { languages: 'zh-CN, en', alwaysShowButtons: false } },
+  using({ languages: 'zh-CN, en', alwaysShowButtons: false }),
   async ($, on) => {
     engine(on)
     await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -380,7 +387,7 @@ test(
   },
 )
 
-const REPLACING = { options: { languages: 'zh-CN, en', primaryLanguage: 'zh-CN', replaceOriginal: true } }
+const REPLACING = using({ languages: 'zh-CN, en', primaryLanguage: 'zh-CN', replaceOriginal: true })
 
 test('with replaceOriginal the main-language translation is made and takes the place of the reply, no press', REPLACING, async ($, on) => {
   let messages = MESSAGES.slice(0, 3)
@@ -404,6 +411,41 @@ test('with replaceOriginal the main-language translation is made and takes the p
   expect(await marked(ui)).toBe('Simplified Chinese')
   await ui.unmount()
 })
+
+// The defaults since 0.14.0, with a main language and nothing else set: a
+// reply in another language is put in it as its turn ends and shown in its
+// place, with the mark on a small line of its own, and a reply in the main
+// language gets no buttons.
+test(
+  "by default a translation takes the reply's place, marked below, and a main-language reply has no buttons",
+  { options: { languages: 'zh-CN, en', primaryLanguage: 'zh-CN' } },
+  async ($, on) => {
+    let messages = MESSAGES.slice(0, 3)
+    const { asked, store } = engine(on, { messages: () => messages })
+    await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+    messages = MESSAGES.slice(0, 4)
+    await $.turn.complete({ answer: FINAL_EN, durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+    const key = `t:${fingerprint(FINAL_EN)}`
+    const waiting = await $.ui.mount({ ...reply(WORKING), surface: 'desktop' })
+    for (let i = 0; i < 200 && !store.has(key); i++) {
+      await waiting.find({ type: 'Text' })
+    }
+    await waiting.unmount()
+
+    const ui = await $.ui.mount({ ...reply(FINAL_EN), surface: 'desktop' })
+    expect(asked).toHaveLength(1)
+    expect(await drawn(ui)).toEqual(['ZH-TEXT'])
+    expect(await ui.find({ type: 'Markdown' })).toBeUndefined()
+    const mark = await ui.find({ type: 'Text', text: /^Translated from English$/ })
+    expect(mark?.props.size).toBe('caption')
+    await ui.unmount()
+
+    const chinese = await $.ui.mount({ ...reply(FINAL_ZH), surface: 'desktop' })
+    expect(await chinese.find({ type: 'Button' })).toBeUndefined()
+    await chinese.unmount()
+  },
+)
 
 // The reply shows in one language at a time: a translation into another
 // language takes its place too, and switching back to the main language
@@ -431,7 +473,7 @@ test('with replaceOriginal a translation into another language takes the place o
 // translation that is asked for still takes the reply's place.
 test(
   'replaceOriginal needs no main language for a translation that is asked for',
-  { options: { languages: 'zh-CN, en', replaceOriginal: true } },
+  using({ languages: 'zh-CN, en', replaceOriginal: true }),
   async ($, on) => {
     engine(on)
     await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -478,7 +520,7 @@ test('a translation in the reply\'s place ends with a mark for what it was trans
 
 test(
   'the mark is written in the interface language',
-  { options: { languages: 'zh-CN, en', primaryLanguage: 'zh-CN', replaceOriginal: true, uiLanguage: 'zh-CN' } },
+  using({ languages: 'zh-CN, en', primaryLanguage: 'zh-CN', replaceOriginal: true, uiLanguage: 'zh-CN' }),
   async ($, on) => {
     engine(on)
     await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -658,7 +700,7 @@ const band = {
 // translation opens under it, as the reply's does.
 test(
   "with translateAll a note goes with its turn's final reply",
-  { options: { languages: 'zh-CN, en', translateAll: true } },
+  using({ languages: 'zh-CN, en', translateAll: true }),
   async ($, on) => {
     const { asked } = engine(on)
     await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -715,7 +757,7 @@ const NEXT_TURN: Message[] = [
 // the mod then; only the fourth turn's are translated, the rest wait.
 test(
   'with translateAll only the latest turn is translated as it ends',
-  { options: { languages: 'zh-CN, en', primaryLanguage: 'zh-CN', replaceOriginal: true, translateAll: true } },
+  using({ languages: 'zh-CN, en', primaryLanguage: 'zh-CN', replaceOriginal: true, translateAll: true }),
   async ($, on) => {
     let messages: Message[] = []
     const { asked, store } = engine(on, { messages: () => messages })
@@ -777,7 +819,7 @@ const NARRATED_TURN: Message[] = [
 // translated: it would cost a call for a translation nobody sees.
 test(
   'with translateAll thinking is not translated, even thinking the desktop shows',
-  { options: { languages: 'zh-CN, en', translateAll: true } },
+  using({ languages: 'zh-CN, en', translateAll: true }),
   async ($, on) => {
     const { asked } = engine(on, { messages: () => NARRATED_TURN })
     await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -802,7 +844,7 @@ test(
 // only when the turn ends.
 test(
   'with translateAll a note is translated as the next tool call starts',
-  { options: { languages: 'zh-CN, en', primaryLanguage: 'zh-CN', replaceOriginal: true, translateAll: true } },
+  using({ languages: 'zh-CN, en', primaryLanguage: 'zh-CN', replaceOriginal: true, translateAll: true }),
   async ($, on) => {
     let messages: Message[] = [...MESSAGES]
     const { asked, store } = engine(on, { messages: () => messages })
@@ -848,15 +890,13 @@ const MIXED_TURN: Message[] = [
 // keeps buttons for the turn, and they switch the note.
 test(
   'a Chinese reply with English notes keeps the buttons for its turn',
-  {
-    options: {
-      languages: 'zh-CN, en',
-      primaryLanguage: 'zh-CN',
-      replaceOriginal: true,
-      skipPrimaryReplies: true,
-      translateAll: true,
-    },
-  },
+  using({
+    languages: 'zh-CN, en',
+    primaryLanguage: 'zh-CN',
+    replaceOriginal: true,
+    skipPrimaryReplies: true,
+    translateAll: true,
+  }),
   async ($, on) => {
     let messages: Message[] = [...MESSAGES]
     const { asked, store } = engine(on, { messages: () => messages })
@@ -926,7 +966,7 @@ test(
 // The band counts replies, not notes, and acts on whole turns.
 test(
   'with translateAll the band counts replies and translates their notes too',
-  { options: { languages: 'zh-CN, en', primaryLanguage: 'zh-CN', replaceOriginal: true, translateAll: true } },
+  using({ languages: 'zh-CN, en', primaryLanguage: 'zh-CN', replaceOriginal: true, translateAll: true }),
   async ($, on) => {
     const { asked } = engine(on)
     await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -1015,7 +1055,7 @@ test('the band offers only the languages the recent replies can be put in', REPL
 
 test(
   'the band acts on no more replies than controlRange',
-  { options: { languages: 'zh-CN, en', primaryLanguage: 'zh-CN', replaceOriginal: true, controlRange: 1 } },
+  using({ languages: 'zh-CN, en', primaryLanguage: 'zh-CN', replaceOriginal: true, controlRange: 1 }),
   async ($, on) => {
     const { asked } = engine(on)
     await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -1324,15 +1364,13 @@ test('an English reply that names a few Chinese words is translated ahead of tim
 // small line of its own under it, a note's too.
 test(
   'with markPosition below the mark is a small line under the translation',
-  {
-    options: {
-      languages: 'zh-CN, en',
-      replaceOriginal: true,
-      translateAll: true,
-      showTokens: true,
-      markPosition: 'below',
-    },
-  },
+  using({
+    languages: 'zh-CN, en',
+    replaceOriginal: true,
+    translateAll: true,
+    showTokens: true,
+    markPosition: 'below',
+  }),
   async ($, on) => {
     engine(on)
     await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -1356,7 +1394,7 @@ test(
 
 test(
   'the mark on its own line is written in the interface language, with no brackets',
-  { options: { languages: 'zh-CN, en', replaceOriginal: true, uiLanguage: 'zh-CN', markPosition: 'below' } },
+  using({ languages: 'zh-CN, en', replaceOriginal: true, uiLanguage: 'zh-CN', markPosition: 'below' }),
   async ($, on) => {
     engine(on)
     await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -1372,7 +1410,7 @@ test(
 // With showTokens each translation says what its calls took, and the band
 // ends with the session's total. USAGE is one input and one output token a
 // call.
-const COUNTING = { options: { languages: 'zh-CN, en', replaceOriginal: true, showTokens: true } }
+const COUNTING = using({ languages: 'zh-CN, en', replaceOriginal: true, showTokens: true })
 
 test("with showTokens a translation says the tokens it took, and the band the session's total", COUNTING, async ($, on) => {
   const { store } = engine(on)
@@ -1401,7 +1439,7 @@ test("with showTokens a translation says the tokens it took, and the band the se
 
 test(
   'with showTokens a translation under the reply counts every call that made it',
-  { options: { languages: 'zh-CN, en', showTokens: true } },
+  using({ languages: 'zh-CN, en', showTokens: true }),
   async ($, on) => {
     let calls = 0
     engine(on, {
@@ -1424,7 +1462,7 @@ test(
 // counted, a failed one too; the session's total counts every reply.
 test(
   "the band counts the tokens of its replies' translations, and the session's beside them",
-  { options: { languages: 'zh-CN, en', replaceOriginal: true, showTokens: true, controlRange: 1 } },
+  using({ languages: 'zh-CN, en', replaceOriginal: true, showTokens: true, controlRange: 1 }),
   async ($, on) => {
     let calls = 0
     // The first two calls (the English reply) answer; the next two (the
@@ -1451,7 +1489,7 @@ test(
 
 test(
   'the counts are written in the interface language, and a reopened session goes on from its total',
-  { options: { languages: 'zh-CN, en', replaceOriginal: true, showTokens: true, uiLanguage: 'zh-CN' } },
+  using({ languages: 'zh-CN, en', replaceOriginal: true, showTokens: true, uiLanguage: 'zh-CN' }),
   async ($, on) => {
     const { store } = engine(on)
     store.set('u:session-1', 12345)
@@ -1529,7 +1567,7 @@ test('the totals of the latest sessions only are kept', COUNTING, async ($, on) 
   expect(totals[0]).toBe('u:old-21')
 })
 
-test('controlRange 0 draws no band', { options: { languages: 'zh-CN, en', controlRange: 0 } }, async ($, on) => {
+test('controlRange 0 draws no band', using({ languages: 'zh-CN, en', controlRange: 0 }), async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const row = await $.ui.mount(band)
@@ -1537,7 +1575,7 @@ test('controlRange 0 draws no band', { options: { languages: 'zh-CN, en', contro
   await row.unmount()
 })
 
-const SKIPPING = { options: { languages: 'zh-CN, en', primaryLanguage: 'zh-CN', skipPrimaryReplies: true } }
+const SKIPPING = using({ languages: 'zh-CN, en', primaryLanguage: 'zh-CN', skipPrimaryReplies: true })
 
 test('with skipPrimaryReplies a reply in the main language is left as it is', SKIPPING, async ($, on) => {
   engine(on)

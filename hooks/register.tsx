@@ -1674,6 +1674,14 @@ async function hideAllTranslations($: EngineInterface, settings: Settings) {
   }
 }
 
+// An on/off option: true or false as set, or written as a word, else
+// `fallback`, its default in the manifest.
+function flagOf(value: unknown, fallback: boolean): boolean {
+  const text = String(value).trim().toLowerCase()
+
+  return text === 'true' ? true : text === 'false' ? false : fallback
+}
+
 export const register: Register = (on, options) => {
   const primaryName = String(options.primaryLanguage ?? DEFAULT_PRIMARY).trim()
   const primary = primaryName === '' ? undefined : parseTargets(primaryName)[0]
@@ -1682,17 +1690,16 @@ export const register: Register = (on, options) => {
     model: String(options.model ?? 'haiku'),
     targets: languages === '' || languages.toLowerCase() === 'auto' ? 'auto' : parseTargets(languages),
     primary,
-    autoExpand: options.autoExpand === true || String(options.autoExpand).toLowerCase() === 'true',
-    replaceOriginal: options.replaceOriginal === true || String(options.replaceOriginal).toLowerCase() === 'true',
-    skipPrimaryReplies:
-      options.skipPrimaryReplies === true || String(options.skipPrimaryReplies).toLowerCase() === 'true',
+    autoExpand: flagOf(options.autoExpand, false),
+    replaceOriginal: flagOf(options.replaceOriginal, true),
+    skipPrimaryReplies: flagOf(options.skipPrimaryReplies, true),
     uiLanguage: String(options.uiLanguage ?? 'auto'),
-    // Buttons always show unless alwaysShowButtons is turned off.
-    showOnHover: options.alwaysShowButtons === false || String(options.alwaysShowButtons).toLowerCase() === 'false',
+    showOnHover: !flagOf(options.alwaysShowButtons, true),
     controlRange: controlRangeOf(options.controlRange),
-    translateAll: options.translateAll === true || String(options.translateAll).toLowerCase() === 'true',
-    showTokens: options.showTokens === true || String(options.showTokens).toLowerCase() === 'true',
-    isMarkBelow: String(options.markPosition ?? 'end').trim().toLowerCase() === 'below',
+    translateAll: flagOf(options.translateAll, false),
+    showTokens: flagOf(options.showTokens, false),
+    // The mark goes on a line of its own unless markPosition is `end`.
+    isMarkBelow: String(options.markPosition ?? 'below').trim().toLowerCase() !== 'end',
   }
 
   on('session.start', async ($, e, next) => {
